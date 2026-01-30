@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import "./App.css";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -8,13 +8,24 @@ import {
   TrendingUp,
   AlertCircle,
   CheckCircle2,
+  Settings,
+  Eye,
+  EyeOff,
+  Key,
 } from "lucide-react";
 import axios from "axios";
+import toast, { Toaster } from "react-hot-toast";
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
 function App() {
+  // API Key Management
+  const [apiKey, setApiKey] = useState("");
+  const [showApiKeyModal, setShowApiKeyModal] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [apiKeyError, setApiKeyError] = useState("");
+
   const [step, setStep] = useState("landing"); // landing, input, results
   const [inputStep, setInputStep] = useState(1); // 1-7 for progressive disclosure
   const [loading, setLoading] = useState(false);
@@ -37,6 +48,35 @@ function App() {
   const [userGiftIdea, setUserGiftIdea] = useState("");
   const [evaluation, setEvaluation] = useState(null);
   const [evaluating, setEvaluating] = useState(false);
+
+  // Load API key from localStorage on mount
+  useEffect(() => {
+    const savedApiKey = localStorage.getItem("valentine_gemini_api_key");
+    if (savedApiKey) {
+      setApiKey(savedApiKey);
+    } else {
+      setShowApiKeyModal(true);
+    }
+  }, []);
+
+  // Save API key to localStorage
+  const saveApiKey = () => {
+    if (!apiKey.trim()) {
+      setApiKeyError("API key is required");
+      return;
+    }
+
+    // Basic validation - Gemini API keys typically start with "AIza"
+    if (!apiKey.startsWith("AIza")) {
+      setApiKeyError("Please enter a valid Gemini API key (should start with 'AIza')");
+      return;
+    }
+
+    localStorage.setItem("valentine_gemini_api_key", apiKey);
+    setShowApiKeyModal(false);
+    setApiKeyError("");
+    toast.success("API key saved successfully!");
+  };
 
   const handleGetStarted = () => {
     setStep("input");
@@ -74,6 +114,7 @@ function App() {
         dislikes: dislikes || "none",
         budget: budget,
         personality: personalityContext,
+        api_key: apiKey,
       });
 
       setGifts(response.data.gifts);
@@ -81,7 +122,17 @@ function App() {
       setStep("results");
     } catch (error) {
       console.error("Error generating gifts:", error);
-      alert("Something went wrong. Please try again.");
+
+      if (error.response?.status === 429) {
+        toast.error("Your Gemini API quota has been exhausted. Please update your API key.", {
+          duration: 5000,
+        });
+        setShowApiKeyModal(true);
+      } else if (error.response?.status === 400) {
+        toast.error(error.response.data.detail || "Invalid request");
+      } else {
+        toast.error("Something went wrong. Please try again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -102,6 +153,7 @@ function App() {
             ${loveLanguage ? `Her love language: ${loveLanguage}. ` : ""}
             ${herVibe ? `Her vibe: ${herVibe}.` : ""}
           `.trim(),
+          api_key: apiKey,
         },
       });
 
@@ -109,6 +161,15 @@ function App() {
       setSessionId(response.data.session_id);
     } catch (error) {
       console.error("Error regenerating gifts:", error);
+
+      if (error.response?.status === 429) {
+        toast.error("Your Gemini API quota has been exhausted. Please update your API key.", {
+          duration: 5000,
+        });
+        setShowApiKeyModal(true);
+      } else {
+        toast.error("Failed to regenerate gifts. Please try again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -132,12 +193,23 @@ function App() {
             ${loveLanguage ? `Her love language: ${loveLanguage}. ` : ""}
             ${herVibe ? `Her vibe: ${herVibe}.` : ""}
           `.trim(),
+          api_key: apiKey,
         },
+        api_key: apiKey,
       });
 
       setEvaluation(response.data);
     } catch (error) {
       console.error("Error evaluating gift:", error);
+
+      if (error.response?.status === 429) {
+        toast.error("Your Gemini API quota has been exhausted. Please update your API key.", {
+          duration: 5000,
+        });
+        setShowApiKeyModal(true);
+      } else {
+        toast.error("Failed to evaluate gift. Please try again.");
+      }
     } finally {
       setEvaluating(false);
     }
@@ -964,6 +1036,165 @@ function App() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* API Key Modal */}
+      <AnimatePresence>
+        {showApiKeyModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/50 backdrop-blur-sm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && apiKey) {
+                setShowApiKeyModal(false);
+              }
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-white rounded-2xl p-8 max-w-md w-full shadow-2xl border-2 border-primary/20"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3 mb-6">
+                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                  <Key className="w-6 h-6 text-primary" />
+                </div>
+                <div>
+                  <h2 className="text-2xl font-semibold text-primary-900">
+                    Gemini API Key
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    Required to generate gift recommendations
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-primary-900 mb-2">
+                    Your API Key
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showApiKey ? "text" : "password"}
+                      value={apiKey}
+                      onChange={(e) => {
+                        setApiKey(e.target.value);
+                        setApiKeyError("");
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          saveApiKey();
+                        }
+                      }}
+                      placeholder="AIza..."
+                      className="w-full bg-input border border-transparent focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl px-4 py-3 pr-12 text-base placeholder:text-muted-foreground/50 focus:outline-none transition-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey(!showApiKey)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary transition-colors"
+                    >
+                      {showApiKey ? (
+                        <EyeOff className="w-5 h-5" />
+                      ) : (
+                        <Eye className="w-5 h-5" />
+                      )}
+                    </button>
+                  </div>
+                  {apiKeyError && (
+                    <p className="text-sm text-red-600 mt-2">{apiKeyError}</p>
+                  )}
+                </div>
+
+                <div className="bg-secondary/30 rounded-xl p-4">
+                  <p className="text-xs text-primary-900/70 leading-relaxed">
+                    <strong>How to get your API key:</strong>
+                    <br />
+                    1. Visit{" "}
+                    <a
+                      href="https://aistudio.google.com/apikey"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary hover:underline"
+                    >
+                      Google AI Studio
+                    </a>
+                    <br />
+                    2. Sign in with your Google account
+                    <br />
+                    3. Click "Create API Key"
+                    <br />
+                    4. Copy and paste it here
+                  </p>
+                </div>
+
+                <button
+                  onClick={saveApiKey}
+                  className="w-full bg-primary text-white rounded-full px-8 py-4 text-base font-medium shadow-lg hover:shadow-xl transition-all hover:-translate-y-1 active:scale-95"
+                >
+                  Save API Key
+                </button>
+
+                {apiKey && (
+                  <button
+                    onClick={() => setShowApiKeyModal(false)}
+                    className="w-full text-primary/60 hover:text-primary transition-colors font-medium"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Settings Button (visible on results page) */}
+      {step === "results" && !showApiKeyModal && (
+        <motion.button
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          exit={{ scale: 0 }}
+          onClick={() => setShowApiKeyModal(true)}
+          className="fixed bottom-8 right-8 w-14 h-14 bg-primary text-white rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-110 active:scale-95 flex items-center justify-center z-40"
+          title="Update API Key"
+        >
+          <Settings className="w-6 h-6" />
+        </motion.button>
+      )}
+
+      {/* Toast Container */}
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          duration: 3000,
+          style: {
+            background: "hsl(var(--card))",
+            color: "hsl(var(--foreground))",
+            border: "1px solid hsl(var(--border))",
+            borderRadius: "12px",
+            padding: "16px",
+            fontFamily: "Manrope, sans-serif",
+          },
+          success: {
+            iconTheme: {
+              primary: "hsl(var(--primary))",
+              secondary: "white",
+            },
+          },
+          error: {
+            iconTheme: {
+              primary: "hsl(var(--destructive))",
+              secondary: "white",
+            },
+            duration: 4000,
+          },
+        }}
+      />
 
       <style jsx>{`
         .slider-thumb::-webkit-slider-thumb {
